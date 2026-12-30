@@ -12,6 +12,8 @@ import type {
   ListingInput,
   Message,
   MessageInput,
+  Order,
+  SellerStatus,
 } from "@/lib/types"
 
 class ApiError extends Error {}
@@ -19,7 +21,8 @@ class ApiError extends Error {}
 async function parseError(response: Response, fallback: string) {
   try {
     const data = (await response.json()) as { error?: string }
-    return data.error || fallback
+    const message = data.error?.replace(/\[req_[A-Za-z0-9]+\]\s*/gi, "").trim()
+    return message || fallback
   } catch {
     return fallback
   }
@@ -179,6 +182,60 @@ export async function sendMessage(input: MessageInput): Promise<Message> {
   }
 
   return localCreateMessage(input)
+}
+
+export async function fetchSellerStatus(email: string): Promise<SellerStatus> {
+  const empty: SellerStatus = {
+    email: email.trim().toLowerCase(),
+    onboarded: false,
+    stripe_account_id: null,
+    charges_enabled: false,
+    details_submitted: false,
+  }
+
+  if (!supabaseConfigured) return empty
+
+  try {
+    const response = await fetch(
+      `/api/stripe/status?email=${encodeURIComponent(email)}`,
+      { cache: "no-store" },
+    )
+    if (response.ok) {
+      return (await response.json()) as SellerStatus
+    }
+  } catch (error) {
+    console.error("Could not load seller status:", error)
+  }
+
+  return empty
+}
+
+export async function createCheckoutSession(listingId: string) {
+  const response = await fetch("/api/stripe/checkout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ listing_id: listingId }),
+  })
+
+  if (!response.ok) {
+    throw new ApiError(await parseError(response, "Could not start checkout."))
+  }
+
+  return (await response.json()) as { url: string; session_id: string }
+}
+
+export async function fetchOrder(sessionId: string): Promise<Order | null> {
+  if (!supabaseConfigured) return null
+  try {
+    const response = await fetch(
+      `/api/orders?session_id=${encodeURIComponent(sessionId)}`,
+      { cache: "no-store" },
+    )
+    if (response.ok) return (await response.json()) as Order
+  } catch (error) {
+    console.error("Could not load order:", error)
+  }
+  return null
 }
 
 export { supabaseConfigured }

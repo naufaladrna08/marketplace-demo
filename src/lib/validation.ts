@@ -19,6 +19,8 @@ export function validateListingInput(input: Partial<ListingInput>) {
   const price = Number(input.price)
   if (input.price === undefined || Number.isNaN(price) || price <= 0) {
     errors.price = "Enter a price greater than 0."
+  } else if (price < 0.5) {
+    errors.price = "Price must be at least $0.50 (Stripe minimum)."
   } else if (price > 99999999) {
     errors.price = "Price is too large."
   }

@@ -11,6 +11,11 @@ export function ItemCard({ listing }: { listing: Listing }) {
       className="group flex flex-col overflow-hidden rounded-xl border bg-card transition-all hover:-translate-y-0.5 hover:shadow-md"
     >
       <div className="relative aspect-square w-full overflow-hidden bg-muted">
+        {listing.sold ? (
+          <span className="absolute left-2 top-2 z-10 rounded-full bg-black/80 px-2.5 py-1 text-xs font-semibold text-white">
+            Sold
+          </span>
+        ) : null}
         {listing.image_url ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img

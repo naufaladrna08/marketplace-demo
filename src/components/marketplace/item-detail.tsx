@@ -13,6 +13,7 @@ import {
   MapPin,
   MessageCircle,
   Send,
+  ShoppingBag,
   Tag,
 } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -27,7 +28,13 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { fetchListing, fetchMessages, sendMessage } from "@/lib/api"
+import {
+  createCheckoutSession,
+  fetchListing,
+  fetchMessages,
+  fetchSellerStatus,
+  sendMessage,
+} from "@/lib/api"
 import {
   formatDate,
   formatPrice,
@@ -59,9 +66,18 @@ export function ItemDetail({ id }: { id: string }) {
     id: string
     listing: Listing | null
     messages: Message[]
+    sellerOnboarded: boolean
     error: string | null
-  }>({ id: "", listing: null, messages: [], error: null })
+  }>({
+    id: "",
+    listing: null,
+    messages: [],
+    sellerOnboarded: false,
+    error: null,
+  })
 
+  const [checkingOut, setCheckingOut] = useState(false)
+  const [checkoutError, setCheckoutError] = useState<string | null>(null)
   const [buyerEmail, setBuyerEmail] = useState("")
   const [messageText, setMessageText] = useState("")
   const [formError, setFormError] = useState<string | null>(null)
@@ -73,12 +89,16 @@ export function ItemDetail({ id }: { id: string }) {
     let active = true
 
     Promise.all([fetchListing(id), fetchMessages(id)])
-      .then(([listingResult, messageResult]) => {
+      .then(async ([listingResult, messageResult]) => {
+        const sellerStatus = listingResult
+          ? await fetchSellerStatus(listingResult.seller_email)
+          : null
         if (!active) return
         setResult({
           id,
           listing: listingResult,
           messages: messageResult,
+          sellerOnboarded: Boolean(sellerStatus?.onboarded),
           error: null,
         })
       })
@@ -88,6 +108,7 @@ export function ItemDetail({ id }: { id: string }) {
             id,
             listing: null,
             messages: [],
+            sellerOnboarded: false,
             error: err instanceof Error ? err.message : "Something went wrong.",
           })
         }
@@ -101,7 +122,23 @@ export function ItemDetail({ id }: { id: string }) {
   const loading = result.id !== id
   const listing = loading ? null : result.listing
   const messages = loading ? [] : result.messages
+  const sellerOnboarded = loading ? false : result.sellerOnboarded
   const loadError = loading ? null : result.error
+
+  async function handleBuyNow() {
+    if (!listing) return
+    setCheckoutError(null)
+    setCheckingOut(true)
+    try {
+      const { url } = await createCheckoutSession(listing.id)
+      window.location.href = url
+    } catch (err: unknown) {
+      setCheckoutError(
+        err instanceof Error ? err.message : "Could not start checkout.",
+      )
+      setCheckingOut(false)
+    }
+  }
 
   async function handleSendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -193,6 +230,11 @@ export function ItemDetail({ id }: { id: string }) {
       <div className="grid gap-8 md:grid-cols-[1.4fr_1fr]">
         <div className="flex flex-col gap-6">
           <div className="relative aspect-square w-full overflow-hidden rounded-xl border bg-muted">
+            {listing.sold ? (
+              <span className="absolute left-3 top-3 z-10 rounded-full bg-black/80 px-3 py-1 text-sm font-semibold text-white">
+                Sold
+              </span>
+            ) : null}
             {listing.image_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -225,10 +267,17 @@ export function ItemDetail({ id }: { id: string }) {
               <h1 className="text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
                 {listing.title}
               </h1>
-              <Badge className="mt-1 shrink-0">
-                <Tag className="size-3" />
-                {getCategoryName(listing.category)}
-              </Badge>
+              <div className="mt-1 flex shrink-0 flex-wrap gap-1.5">
+                {listing.sold ? (
+                  <Badge className="bg-black text-white dark:bg-white dark:text-black">
+                    Sold
+                  </Badge>
+                ) : null}
+                <Badge>
+                  <Tag className="size-3" />
+                  {getCategoryName(listing.category)}
+                </Badge>
+              </div>
             </div>
             <p className="text-3xl font-bold tracking-tight text-primary">
               {formatPrice(Number.isFinite(price) ? price : 0)}
@@ -244,6 +293,48 @@ export function ItemDetail({ id }: { id: string }) {
               </span>
             </div>
           </div>
+
+          {listing.sold ? (
+            <div className="rounded-xl border bg-muted/50 p-4 text-center text-sm font-medium text-muted-foreground">
+              This item has been sold.
+            </div>
+          ) : sellerOnboarded ? (
+            <div className="flex flex-col gap-2">
+              <Button
+                size="lg"
+                className="w-full"
+                onClick={handleBuyNow}
+                disabled={checkingOut}
+              >
+                {checkingOut ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <ShoppingBag className="size-4" />
+                )}
+                {checkingOut ? "Opening checkout..." : "Buy Now"}
+              </Button>
+              <p className="text-center text-xs text-muted-foreground">
+                Secure checkout powered by Stripe
+              </p>
+              {checkoutError ? (
+                <p className="flex items-center justify-center gap-1.5 text-sm text-destructive">
+                  <AlertCircle className="size-4" />
+                  {checkoutError}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+              Checkout isn&apos;t available because this seller hasn&apos;t
+              connected Stripe payouts yet.{" "}
+              <Link
+                href={`/seller/connect?email=${encodeURIComponent(listing.seller_email)}`}
+                className="font-medium text-primary hover:underline"
+              >
+                Connect with Stripe
+              </Link>
+            </div>
+          )}
 
           <Card>
             <CardHeader>

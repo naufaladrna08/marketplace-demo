@@ -49,6 +49,12 @@ export function Header() {
             Browse
           </Link>
           <Link
+            href="/seller/connect"
+            className="hidden rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:inline-flex"
+          >
+            Payouts
+          </Link>
+          <Link
             href="/create"
             className={cn(
               buttonVariants({ variant: "default", size: "lg" }),

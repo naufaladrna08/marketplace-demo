@@ -201,6 +201,8 @@ export async function localCreateListing(input: ListingInput) {
     seller_email: input.seller_email,
     image_url: input.image_url ?? null,
     location: input.location?.trim() || DEFAULT_LOCATION,
+    sold: false,
+    sold_at: null,
     created_at: now,
     updated_at: now,
   }
