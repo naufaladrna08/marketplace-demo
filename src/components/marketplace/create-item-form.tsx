@@ -118,6 +118,8 @@ export function CreateItemForm() {
     setImageError(null)
     setFieldErrors({})
     setFormError(null)
+    setSubmitting(false)
+    setDragActive(false)
     if (fileInputRef.current) fileInputRef.current.value = ""
   }
 
